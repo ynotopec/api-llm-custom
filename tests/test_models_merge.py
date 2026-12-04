@@ -26,7 +26,9 @@ UPSTREAM_PAYLOAD = {
             "object": "model",
             "created": 1700000000,
             "owned_by": "upstream",
+            "context_length": 65536,
             "max_model_len": 131072,
+            "quantization": "fp8",
         },
         {
             "id": "plain-model",
@@ -45,20 +47,35 @@ def merged_by_id():
 
 
 class MergeModelsTests(unittest.TestCase):
-    def test_alias_inherits_context_field_from_upstream(self):
+    def test_alias_mirrors_all_upstream_fields(self):
         by_id = merged_by_id()
-        self.assertEqual(by_id["ai-tools"]["max_model_len"], 131072)
+        entry = by_id["ai-tools"]
+        upstream = by_id["real-model"]
+        for key, value in upstream.items():
+            if key in ("id", "owned_by"):
+                continue
+            self.assertEqual(entry[key], value, f"field {key} not inherited")
 
-    def test_explicit_context_length_is_reported(self):
+    def test_alias_identity_fields_are_overridden(self):
+        by_id = merged_by_id()
+        entry = by_id["ai-tools"]
+        self.assertEqual(entry["id"], "ai-tools")
+        self.assertEqual(entry["object"], "model")
+        self.assertEqual(entry["owned_by"], "alias-proxy")
+        self.assertTrue(entry["metadata"]["alias"])
+
+    def test_explicit_context_length_wins(self):
         by_id = merged_by_id()
         entry = by_id["ai-override"]
         self.assertEqual(entry["context_length"], 262144)
-        self.assertNotIn("max_model_len", entry)
+        self.assertNotEqual(entry["context_length"], by_id["real-model"]["context_length"])
 
-    def test_unmatched_alias_has_no_context_field(self):
+    def test_unmatched_alias_has_no_upstream_fields(self):
         by_id = merged_by_id()
         entry = by_id["ai-nomatch"]
-        self.assertFalse(any(key in entry for key in app.CONTEXT_LENGTH_KEYS))
+        self.assertNotIn("max_model_len", entry)
+        self.assertNotIn("quantization", entry)
+        self.assertNotIn("created", entry)
 
     def test_hidden_alias_not_listed(self):
         by_id = merged_by_id()

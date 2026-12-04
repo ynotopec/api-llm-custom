@@ -20,20 +20,6 @@ def env_bool(name: str, default: bool) -> bool:
 
 RESERVED_ALIAS_PARAMETER_KEYS = {"model", "reasoning", "reasoning_effort"}
 
-# Keys commonly used by OpenAI-compatible backends to expose a model's
-# context size in /v1/models. When an alias maps to an upstream model that
-# publishes one of these keys, the alias entry inherits it so aliases report
-# the same context length as the real upstream model.
-CONTEXT_LENGTH_KEYS = (
-    "context_length",
-    "max_model_len",
-    "max_context_length",
-    "max_context_tokens",
-    "context_window",
-    "n_ctx",
-    "num_ctx",
-)
-
 
 def load_model_aliases() -> dict:
     raw = os.getenv("MODEL_ALIASES", "").strip()
@@ -293,25 +279,23 @@ async def stream_bytes(resp: httpx.Response) -> AsyncIterator[bytes]:
 
 
 def alias_to_model_object(alias_name: str, cfg: dict, upstream_item: dict | None = None) -> dict:
-    obj = {
-        "id": alias_name,
-        "object": "model",
-        "owned_by": "alias-proxy",
-        "metadata": {
-            "alias": True,
-            "upstream_model": cfg.get("upstream_model"),
-            "reasoning_effort": cfg.get("reasoning_effort"),
-            "parameters": cfg.get("parameters", {}),
-            "hidden": cfg.get("hidden", False),
-        },
+    # Start from the upstream model entry so the alias transparently mirrors
+    # every field it publishes (context length included), then override the
+    # identity fields. Shallow copy: negligible cost, done once per cache refresh.
+    obj = dict(upstream_item) if isinstance(upstream_item, dict) else {}
+    obj["id"] = alias_name
+    obj["object"] = "model"
+    obj["owned_by"] = "alias-proxy"
+    obj["metadata"] = {
+        "alias": True,
+        "upstream_model": cfg.get("upstream_model"),
+        "reasoning_effort": cfg.get("reasoning_effort"),
+        "parameters": cfg.get("parameters", {}),
+        "hidden": cfg.get("hidden", False),
     }
 
     explicit_context_length = cfg.get("context_length")
-    if explicit_context_length is None and isinstance(upstream_item, dict):
-        for key in CONTEXT_LENGTH_KEYS:
-            if key in upstream_item:
-                obj[key] = upstream_item[key]
-    elif explicit_context_length is not None:
+    if explicit_context_length is not None:
         obj["context_length"] = explicit_context_length
 
     return obj
