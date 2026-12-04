@@ -74,14 +74,17 @@ Examples:
 ## Project layout
 
 ```text
-qwen-nonthinking-proxy/
+api-llm-custom/
 ├── app.py
 ├── pyproject.toml
 ├── install.sh
 ├── run.sh
+├── tests/
 ├── .env.example
+├── LICENSE
+├── uv.lock
 └── README.md
-````
+```
 
 ---
 
@@ -279,9 +282,11 @@ Default bind is `0.0.0.0:8000` unless overridden by arguments or environment.
 
 ### Example request without forced reasoning
 
+With the bundled `.env.example` config (`ai-thinking` maps to `qwen3.6` and defines no `reasoning_effort`):
+
 ```json
 {
-  "model": "ai-chat",
+  "model": "ai-thinking",
   "messages": [
     { "role": "user", "content": "Hello" }
   ]
@@ -292,7 +297,7 @@ Forwarded upstream as:
 
 ```json
 {
-  "model": "gpt-4.1",
+  "model": "qwen3.6",
   "messages": [
     { "role": "user", "content": "Hello" }
   ]
@@ -304,7 +309,7 @@ Forwarded upstream as:
 If `.env` contains:
 
 ```dotenv
-MODEL_ALIASES={"ai-tools":{"upstream_model":"gpt-4.1","reasoning_effort":"low"}}
+MODEL_ALIASES={"ai-tools":{"upstream_model":"qwen3.6","reasoning_effort":"low"}}
 ```
 
 then this request:
@@ -322,7 +327,7 @@ is forwarded upstream as:
 
 ```json
 {
-  "model": "gpt-4.1",
+  "model": "qwen3.6",
   "reasoning_effort": "low",
   "reasoning": { "effort": "low" },
   "messages": [
@@ -382,7 +387,7 @@ Behavior:
 
 * fetch upstream `/models`
 * cache the JSON payload in memory
-* append local aliases if missing
+* add local aliases; an alias overrides an upstream entry sharing the same id (listed once)
 * skip aliases marked with `"hidden": true`
 * return merged model list
 
@@ -419,13 +424,13 @@ curl http://127.0.0.1:8000/v1/chat/completions \
 
 ## Non-supported paths
 
-Only `/v1/*` is exposed.
+Only `/v1/*`, `/healthz`, and the `/` welcome message are served.
 
 Any other path returns:
 
 ```json
 {
-  "error": "Only /v1/* is exposed by this proxy"
+  "error": "Not found"
 }
 ```
 
@@ -446,7 +451,7 @@ Wants=network-online.target
 [Service]
 Type=simple
 User=YOUR_USER
-WorkingDirectory=/home/YOUR_USER/qwen-nonthinking-proxy
+WorkingDirectory=/home/YOUR_USER/api-llm-custom
 ExecStart=/bin/bash -lc 'source ./run.sh 0.0.0.0 8000'
 Restart=always
 RestartSec=2
