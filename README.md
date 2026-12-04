@@ -140,7 +140,6 @@ For each alias:
 * `upstream_model`: real model sent upstream
 * `reasoning_effort`: optional default effort to inject
 * `parameters`: optional JSON object of request defaults to inject, such as `temperature`, `top_p`, `top_k`, `min_p`, `presence_penalty`, or `repetition_penalty`
-* `force_parameters`: optional JSON object of fields to enforce in requests sent to the upstream model
 * `hidden`: optional boolean; when true, alias is not listed in `/v1/models`
 * `context_length`: optional positive integer; context size reported for the alias in `/v1/models` (see below)
 
@@ -155,13 +154,13 @@ For each alias:
 
 If `reasoning_effort` is omitted for an alias, the proxy does not inject reasoning.
 
-The proxy injects additional request fields when the alias defines `parameters` or `force_parameters`.
+If `parameters` is omitted for an alias, the proxy does not inject extra request parameters.
 
 That means:
 
 * alias model name is still remapped to `upstream_model`
 * reasoning stays untouched unless the client requested it or the alias defines `reasoning_effort`
-* other request fields follow the alias's `parameters` defaults and `force_parameters` overrides
+* sampling/default parameters stay untouched unless the alias defines `parameters`
 
 ### Sampling/default parameter presets
 
@@ -187,23 +186,8 @@ If the client already sends:
 * or `reasoning: {"effort": ...}`
 * or any key also defined in alias `parameters`
 
-the proxy preserves it unless the key is listed in `force_parameters`.
-
-### Force fields in requests to the model
-
-Use `force_parameters` to replace top-level fields in the JSON sent to the
-upstream model, including values already supplied by the client. A forced
-field also takes precedence over a default in `parameters`. Use field names
-supported by the target endpoint. The alias's existing model mapping and
-reasoning settings handle the reserved fields `model`, `reasoning`, and
-`reasoning_effort`.
-
-This alias always sends `temperature: 0.2`, even when the client requests a
-different temperature:
-
-```dotenv
-MODEL_ALIASES={"ai-tools":{"upstream_model":"qwen3.6","force_parameters":{"temperature":0.2}}}
-```
+the proxy preserves it, including explicit values such as `0`, `false`, and
+`null`. The alias fills missing fields with its configured defaults.
 
 ### Context length in `/v1/models`
 

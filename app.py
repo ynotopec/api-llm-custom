@@ -69,13 +69,11 @@ def load_model_aliases() -> dict:
                 )
             item["reasoning_effort"] = reasoning_effort.strip()
 
-        for field in ("parameters", "force_parameters"):
-            parameters = cfg.get(field)
-            if parameters is None:
-                continue
+        parameters = cfg.get("parameters")
+        if parameters is not None:
             if not isinstance(parameters, dict):
                 raise RuntimeError(
-                    f"MODEL_ALIASES['{alias_name}'].{field} must be an object when provided"
+                    f"MODEL_ALIASES['{alias_name}'].parameters must be an object when provided"
                 )
 
             invalid_keys = {
@@ -85,17 +83,17 @@ def load_model_aliases() -> dict:
             }
             if invalid_keys:
                 raise RuntimeError(
-                    f"MODEL_ALIASES['{alias_name}'].{field} keys must be non-empty strings"
+                    f"MODEL_ALIASES['{alias_name}'].parameters keys must be non-empty strings"
                 )
 
             reserved_keys = RESERVED_ALIAS_PARAMETER_KEYS.intersection(parameters)
             if reserved_keys:
                 keys = ", ".join(sorted(reserved_keys))
                 raise RuntimeError(
-                    f"MODEL_ALIASES['{alias_name}'].{field} cannot define reserved keys: {keys}"
+                    f"MODEL_ALIASES['{alias_name}'].parameters cannot define reserved keys: {keys}"
                 )
 
-            item[field] = dict(parameters)
+            item["parameters"] = dict(parameters)
 
         hidden = cfg.get("hidden")
         if hidden is not None:
@@ -203,16 +201,13 @@ def apply_model_policy(payload: dict) -> dict:
     payload["model"] = alias_cfg["upstream_model"]
 
     for key, value in alias_cfg.get("parameters", {}).items():
-        if payload.get(key) is None:
-            payload[key] = value
+        payload.setdefault(key, value)
 
-    payload.update(alias_cfg.get("force_parameters", {}))
-
-    if payload.get("reasoning_effort") is not None:
+    if "reasoning_effort" in payload:
         return payload
 
-    reasoning = payload.get("reasoning")
-    if isinstance(reasoning, dict) and reasoning.get("effort") is not None:
+    reasoning = payload.get("reasoning", {})
+    if not isinstance(reasoning, dict) or "effort" in reasoning:
         return payload
 
     alias_effort = alias_cfg.get("reasoning_effort")
@@ -221,13 +216,7 @@ def apply_model_policy(payload: dict) -> dict:
 
     payload["reasoning_effort"] = alias_effort
 
-    if not isinstance(reasoning, dict):
-        payload["reasoning"] = {"effort": alias_effort}
-    else:
-        reasoning = dict(reasoning)
-        if reasoning.get("effort") is None:
-            reasoning["effort"] = alias_effort
-        payload["reasoning"] = reasoning
+    payload["reasoning"] = {**reasoning, "effort": alias_effort}
 
     return payload
 
