@@ -7,7 +7,7 @@ from contextlib import asynccontextmanager
 from typing import Any, AsyncIterator
 
 import httpx
-from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
 
@@ -19,6 +19,15 @@ def env_bool(name: str, default: bool) -> bool:
 
 
 RESERVED_ALIAS_PARAMETER_KEYS = {"model", "reasoning", "reasoning_effort"}
+CONTEXT_LENGTH_FALLBACK_FIELDS = (
+    "max_model_len",
+    "context_window",
+    "max_context_length",
+    "max_context_tokens",
+    "context_size",
+    "n_ctx",
+    "num_ctx",
+)
 
 
 def load_model_aliases() -> dict:
@@ -48,7 +57,7 @@ def load_model_aliases() -> dict:
                 f"MODEL_ALIASES['{alias_name}'].upstream_model must be a non-empty string"
             )
 
-        item = {
+        item: dict[str, Any] = {
             "upstream_model": upstream_model.strip(),
         }
 
@@ -94,6 +103,18 @@ def load_model_aliases() -> dict:
                 )
             item["hidden"] = hidden
 
+        context_length = cfg.get("context_length")
+        if context_length is not None:
+            if (
+                isinstance(context_length, bool)
+                or not isinstance(context_length, int)
+                or context_length <= 0
+            ):
+                raise RuntimeError(
+                    f"MODEL_ALIASES['{alias_name}'].context_length must be a positive integer when provided"
+                )
+            item["context_length"] = context_length
+
         normalized[alias_name.strip()] = item
 
     return normalized
@@ -133,7 +154,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="OpenAI-Compatible Alias Proxy",
-    version="1.7.1",
+    version="1.8.0",
     lifespan=lifespan,
 )
 
@@ -180,14 +201,13 @@ def apply_model_policy(payload: dict) -> dict:
     payload["model"] = alias_cfg["upstream_model"]
 
     for key, value in alias_cfg.get("parameters", {}).items():
-        if payload.get(key) is None:
-            payload[key] = value
+        payload.setdefault(key, value)
 
-    if payload.get("reasoning_effort") is not None:
+    if "reasoning_effort" in payload:
         return payload
 
-    reasoning = payload.get("reasoning")
-    if isinstance(reasoning, dict) and reasoning.get("effort") is not None:
+    reasoning = payload.get("reasoning", {})
+    if not isinstance(reasoning, dict) or "effort" in reasoning:
         return payload
 
     alias_effort = alias_cfg.get("reasoning_effort")
@@ -196,13 +216,7 @@ def apply_model_policy(payload: dict) -> dict:
 
     payload["reasoning_effort"] = alias_effort
 
-    if not isinstance(reasoning, dict):
-        payload["reasoning"] = {"effort": alias_effort}
-    else:
-        reasoning = dict(reasoning)
-        if reasoning.get("effort") is None:
-            reasoning["effort"] = alias_effort
-        payload["reasoning"] = reasoning
+    payload["reasoning"] = {**reasoning, "effort": alias_effort}
 
     return payload
 
@@ -211,24 +225,26 @@ def patch_payload(payload: dict) -> dict:
     return apply_model_policy(payload)
 
 
-def filter_hop_by_hop_headers(headers: httpx.Headers) -> dict:
+def filter_hop_by_hop_headers(headers: httpx.Headers) -> list[tuple[bytes, bytes]]:
     excluded = {
         "connection",
         "keep-alive",
         "proxy-authenticate",
         "proxy-authorization",
         "te",
+        "trailer",
         "trailers",
         "transfer-encoding",
         "upgrade",
-        "content-length",
     }
-    return {k: v for k, v in headers.items() if k.lower() not in excluded}
+    excluded.update(name.strip().lower() for name in headers.get("connection", "").split(","))
+    return [(key.lower(), value) for key, value in headers.raw if key.decode("ascii").lower() not in excluded]
 
 
 def build_upstream_headers(request: Request, body: bytes | None = None) -> dict:
     headers = dict(request.headers)
 
+    headers.setdefault("accept-encoding", "identity")
     headers.pop("host", None)
     headers.pop("content-length", None)
 
@@ -243,42 +259,40 @@ def build_upstream_headers(request: Request, body: bytes | None = None) -> dict:
     return headers
 
 
-def should_stream(request: Request, patched_body: bytes) -> bool:
-    accept = request.headers.get("accept", "").lower()
-    if "text/event-stream" in accept:
-        return True
-
-    if not patched_body:
-        return False
-
-    try:
-        data = json.loads(patched_body.decode("utf-8"))
-        return isinstance(data, dict) and data.get("stream") is True
-    except Exception:
-        return False
-
-
 async def stream_bytes(resp: httpx.Response) -> AsyncIterator[bytes]:
     try:
-        async for chunk in resp.aiter_bytes():
+        async for chunk in resp.aiter_raw():
             yield chunk
     finally:
         await resp.aclose()
 
 
-def alias_to_model_object(alias_name: str, cfg: dict) -> dict:
-    return {
-        "id": alias_name,
-        "object": "model",
-        "owned_by": "alias-proxy",
-        "metadata": {
-            "alias": True,
-            "upstream_model": cfg.get("upstream_model"),
-            "reasoning_effort": cfg.get("reasoning_effort"),
-            "parameters": cfg.get("parameters", {}),
-            "hidden": cfg.get("hidden", False),
-        },
+def alias_to_model_object(alias_name: str, cfg: dict, upstream_item: dict | None = None) -> dict:
+    obj = dict(upstream_item) if upstream_item is not None else {}
+    obj["id"] = alias_name
+    obj["object"] = "model"
+    obj["owned_by"] = "alias-proxy"
+    upstream_metadata = obj.get("metadata")
+    obj["metadata"] = {
+        **(upstream_metadata if isinstance(upstream_metadata, dict) else {}),
+        "alias": True,
+        "upstream_model": cfg.get("upstream_model"),
+        "reasoning_effort": cfg.get("reasoning_effort"),
+        "parameters": cfg.get("parameters", {}),
+        "hidden": cfg.get("hidden", False),
     }
+
+    explicit_context_length = cfg.get("context_length")
+    if explicit_context_length is not None:
+        obj["context_length"] = explicit_context_length
+    elif "context_length" not in obj:
+        for field in CONTEXT_LENGTH_FALLBACK_FIELDS:
+            value = obj.get(field)
+            if type(value) is int and value > 0:
+                obj["context_length"] = value
+                break
+
+    return obj
 
 
 def merge_models_payload(upstream_payload: dict) -> dict:
@@ -289,25 +303,20 @@ def merge_models_payload(upstream_payload: dict) -> dict:
     if not isinstance(data, list):
         data = []
 
-    filtered = []
-    existing_ids = set()
+    upstream_by_id = {}
     for item in data:
-        if not isinstance(item, dict):
-            continue
-        model_id = item.get("id")
-        if not isinstance(model_id, str):
-            continue
-        filtered.append(item)
-        existing_ids.add(model_id)
+        if isinstance(item, dict) and isinstance(item.get("id"), str):
+            upstream_by_id[item["id"]] = item
 
+    models_by_id = upstream_by_id.copy()
     for alias_name, cfg in MODEL_ALIASES.items():
         if cfg.get("hidden") is True:
             continue
-        if alias_name not in existing_ids:
-            filtered.append(alias_to_model_object(alias_name, cfg))
+        upstream_item = upstream_by_id.get(cfg["upstream_model"])
+        models_by_id[alias_name] = alias_to_model_object(alias_name, cfg, upstream_item)
 
     upstream_payload["object"] = upstream_payload.get("object", "list")
-    upstream_payload["data"] = filtered
+    upstream_payload["data"] = list(models_by_id.values())
     return upstream_payload
 
 
@@ -425,27 +434,9 @@ async def proxy_v1(path: str, request: Request):
     )
 
     upstream_response = await client.send(upstream_request, stream=True)
-    response_headers = filter_hop_by_hop_headers(upstream_response.headers)
-    media_type = upstream_response.headers.get("content-type")
-
-    if should_stream(request, outbound_body):
-        return StreamingResponse(
-            stream_bytes(upstream_response),
-            status_code=upstream_response.status_code,
-            headers=response_headers,
-            media_type=media_type,
-        )
-
-    try:
-        body = await upstream_response.aread()
-        return Response(
-            content=body,
-            status_code=upstream_response.status_code,
-            headers=response_headers,
-            media_type=media_type,
-        )
-    finally:
-        await upstream_response.aclose()
+    response = StreamingResponse(stream_bytes(upstream_response), status_code=upstream_response.status_code)
+    response.raw_headers = filter_hop_by_hop_headers(upstream_response.headers)
+    return response
 
 
 @app.api_route(
