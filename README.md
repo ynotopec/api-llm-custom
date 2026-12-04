@@ -190,15 +190,15 @@ the proxy preserves it and does not overwrite it.
 
 ### Context length in `/v1/models`
 
-Real upstream models are relayed as-is.
+Aliases inherit the fields of the upstream model they route to, including
+backend-specific fields and metadata. Alias identity and settings take
+precedence over the corresponding upstream fields. A visible alias that shares
+its ID with an upstream model is listed once, with the information for the model
+it actually routes to.
 
-Aliases now mirror their upstream model's entry: every field the upstream
-publishes (`context_length`, `max_model_len`, `created`, or anything else
-the backend adds) is copied into the alias entry. Only the identity fields
-(`id`, `object`, `owned_by`) and the added `metadata` block are overridden.
-
-* if an alias defines `context_length` (positive integer), it wins over the value inherited from the upstream entry
-* if the upstream model is not present in the upstream `/v1/models` list, the alias entry carries only the identity fields, `metadata`, and an explicit `context_length` when set
+* When the upstream entry has no `context_length`, the proxy can populate it from an equivalent positive integer field such as `max_model_len` or `context_window`. The original fields and values are retained.
+* An explicit `context_length` in `MODEL_ALIASES` overrides only that field on the alias. Other fields, including `max_model_len`, still report their upstream values. The inference server still enforces its configured limit.
+* If the upstream entry or a usable context size is missing, set `context_length` explicitly to advertise the limit configured on your backend.
 
 Example:
 

@@ -19,6 +19,15 @@ def env_bool(name: str, default: bool) -> bool:
 
 
 RESERVED_ALIAS_PARAMETER_KEYS = {"model", "reasoning", "reasoning_effort"}
+CONTEXT_LENGTH_FALLBACK_FIELDS = (
+    "max_model_len",
+    "context_window",
+    "max_context_length",
+    "max_context_tokens",
+    "context_size",
+    "n_ctx",
+    "num_ctx",
+)
 
 
 def load_model_aliases() -> dict:
@@ -279,14 +288,13 @@ async def stream_bytes(resp: httpx.Response) -> AsyncIterator[bytes]:
 
 
 def alias_to_model_object(alias_name: str, cfg: dict, upstream_item: dict | None = None) -> dict:
-    # Start from the upstream model entry so the alias transparently mirrors
-    # every field it publishes (context length included), then override the
-    # identity fields. Shallow copy: negligible cost, done once per cache refresh.
-    obj = dict(upstream_item) if isinstance(upstream_item, dict) else {}
+    obj = dict(upstream_item) if upstream_item is not None else {}
     obj["id"] = alias_name
     obj["object"] = "model"
     obj["owned_by"] = "alias-proxy"
+    upstream_metadata = obj.get("metadata")
     obj["metadata"] = {
+        **(upstream_metadata if isinstance(upstream_metadata, dict) else {}),
         "alias": True,
         "upstream_model": cfg.get("upstream_model"),
         "reasoning_effort": cfg.get("reasoning_effort"),
@@ -297,6 +305,12 @@ def alias_to_model_object(alias_name: str, cfg: dict, upstream_item: dict | None
     explicit_context_length = cfg.get("context_length")
     if explicit_context_length is not None:
         obj["context_length"] = explicit_context_length
+    elif "context_length" not in obj:
+        for field in CONTEXT_LENGTH_FALLBACK_FIELDS:
+            value = obj.get(field)
+            if type(value) is int and value > 0:
+                obj["context_length"] = value
+                break
 
     return obj
 
@@ -309,28 +323,20 @@ def merge_models_payload(upstream_payload: dict) -> dict:
     if not isinstance(data, list):
         data = []
 
-    filtered = []
-    existing_ids = set()
     upstream_by_id = {}
     for item in data:
-        if not isinstance(item, dict):
-            continue
-        model_id = item.get("id")
-        if not isinstance(model_id, str):
-            continue
-        filtered.append(item)
-        existing_ids.add(model_id)
-        upstream_by_id[model_id] = item
+        if isinstance(item, dict) and isinstance(item.get("id"), str):
+            upstream_by_id[item["id"]] = item
 
+    models_by_id = upstream_by_id.copy()
     for alias_name, cfg in MODEL_ALIASES.items():
         if cfg.get("hidden") is True:
             continue
-        if alias_name not in existing_ids:
-            upstream_item = upstream_by_id.get(cfg.get("upstream_model"))
-            filtered.append(alias_to_model_object(alias_name, cfg, upstream_item))
+        upstream_item = upstream_by_id.get(cfg["upstream_model"])
+        models_by_id[alias_name] = alias_to_model_object(alias_name, cfg, upstream_item)
 
     upstream_payload["object"] = upstream_payload.get("object", "list")
-    upstream_payload["data"] = filtered
+    upstream_payload["data"] = list(models_by_id.values())
     return upstream_payload
 
 
