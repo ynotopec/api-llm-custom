@@ -20,6 +20,20 @@ def env_bool(name: str, default: bool) -> bool:
 
 RESERVED_ALIAS_PARAMETER_KEYS = {"model", "reasoning", "reasoning_effort"}
 
+# Keys commonly used by OpenAI-compatible backends to expose a model's
+# context size in /v1/models. When an alias maps to an upstream model that
+# publishes one of these keys, the alias entry inherits it so aliases report
+# the same context length as the real upstream model.
+CONTEXT_LENGTH_KEYS = (
+    "context_length",
+    "max_model_len",
+    "max_context_length",
+    "max_context_tokens",
+    "context_window",
+    "n_ctx",
+    "num_ctx",
+)
+
 
 def load_model_aliases() -> dict:
     raw = os.getenv("MODEL_ALIASES", "").strip()
@@ -48,7 +62,7 @@ def load_model_aliases() -> dict:
                 f"MODEL_ALIASES['{alias_name}'].upstream_model must be a non-empty string"
             )
 
-        item = {
+        item: dict[str, Any] = {
             "upstream_model": upstream_model.strip(),
         }
 
@@ -94,6 +108,18 @@ def load_model_aliases() -> dict:
                 )
             item["hidden"] = hidden
 
+        context_length = cfg.get("context_length")
+        if context_length is not None:
+            if (
+                isinstance(context_length, bool)
+                or not isinstance(context_length, int)
+                or context_length <= 0
+            ):
+                raise RuntimeError(
+                    f"MODEL_ALIASES['{alias_name}'].context_length must be a positive integer when provided"
+                )
+            item["context_length"] = context_length
+
         normalized[alias_name.strip()] = item
 
     return normalized
@@ -133,7 +159,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="OpenAI-Compatible Alias Proxy",
-    version="1.7.1",
+    version="1.8.0",
     lifespan=lifespan,
 )
 
@@ -266,8 +292,8 @@ async def stream_bytes(resp: httpx.Response) -> AsyncIterator[bytes]:
         await resp.aclose()
 
 
-def alias_to_model_object(alias_name: str, cfg: dict) -> dict:
-    return {
+def alias_to_model_object(alias_name: str, cfg: dict, upstream_item: dict | None = None) -> dict:
+    obj = {
         "id": alias_name,
         "object": "model",
         "owned_by": "alias-proxy",
@@ -280,6 +306,16 @@ def alias_to_model_object(alias_name: str, cfg: dict) -> dict:
         },
     }
 
+    explicit_context_length = cfg.get("context_length")
+    if explicit_context_length is None and isinstance(upstream_item, dict):
+        for key in CONTEXT_LENGTH_KEYS:
+            if key in upstream_item:
+                obj[key] = upstream_item[key]
+    elif explicit_context_length is not None:
+        obj["context_length"] = explicit_context_length
+
+    return obj
+
 
 def merge_models_payload(upstream_payload: dict) -> dict:
     if not isinstance(upstream_payload, dict):
@@ -291,6 +327,7 @@ def merge_models_payload(upstream_payload: dict) -> dict:
 
     filtered = []
     existing_ids = set()
+    upstream_by_id = {}
     for item in data:
         if not isinstance(item, dict):
             continue
@@ -299,12 +336,14 @@ def merge_models_payload(upstream_payload: dict) -> dict:
             continue
         filtered.append(item)
         existing_ids.add(model_id)
+        upstream_by_id[model_id] = item
 
     for alias_name, cfg in MODEL_ALIASES.items():
         if cfg.get("hidden") is True:
             continue
         if alias_name not in existing_ids:
-            filtered.append(alias_to_model_object(alias_name, cfg))
+            upstream_item = upstream_by_id.get(cfg.get("upstream_model"))
+            filtered.append(alias_to_model_object(alias_name, cfg, upstream_item))
 
     upstream_payload["object"] = upstream_payload.get("object", "list")
     upstream_payload["data"] = filtered
