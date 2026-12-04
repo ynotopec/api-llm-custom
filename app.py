@@ -7,7 +7,7 @@ from contextlib import asynccontextmanager
 from typing import Any, AsyncIterator
 
 import httpx
-from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
 
@@ -225,24 +225,26 @@ def patch_payload(payload: dict) -> dict:
     return apply_model_policy(payload)
 
 
-def filter_hop_by_hop_headers(headers: httpx.Headers) -> dict:
+def filter_hop_by_hop_headers(headers: httpx.Headers) -> list[tuple[bytes, bytes]]:
     excluded = {
         "connection",
         "keep-alive",
         "proxy-authenticate",
         "proxy-authorization",
         "te",
+        "trailer",
         "trailers",
         "transfer-encoding",
         "upgrade",
-        "content-length",
     }
-    return {k: v for k, v in headers.items() if k.lower() not in excluded}
+    excluded.update(name.strip().lower() for name in headers.get("connection", "").split(","))
+    return [(key.lower(), value) for key, value in headers.raw if key.decode("ascii").lower() not in excluded]
 
 
 def build_upstream_headers(request: Request, body: bytes | None = None) -> dict:
     headers = dict(request.headers)
 
+    headers.setdefault("accept-encoding", "identity")
     headers.pop("host", None)
     headers.pop("content-length", None)
 
@@ -257,24 +259,9 @@ def build_upstream_headers(request: Request, body: bytes | None = None) -> dict:
     return headers
 
 
-def should_stream(request: Request, patched_body: bytes) -> bool:
-    accept = request.headers.get("accept", "").lower()
-    if "text/event-stream" in accept:
-        return True
-
-    if not patched_body:
-        return False
-
-    try:
-        data = json.loads(patched_body.decode("utf-8"))
-        return isinstance(data, dict) and data.get("stream") is True
-    except Exception:
-        return False
-
-
 async def stream_bytes(resp: httpx.Response) -> AsyncIterator[bytes]:
     try:
-        async for chunk in resp.aiter_bytes():
+        async for chunk in resp.aiter_raw():
             yield chunk
     finally:
         await resp.aclose()
@@ -447,27 +434,9 @@ async def proxy_v1(path: str, request: Request):
     )
 
     upstream_response = await client.send(upstream_request, stream=True)
-    response_headers = filter_hop_by_hop_headers(upstream_response.headers)
-    media_type = upstream_response.headers.get("content-type")
-
-    if should_stream(request, outbound_body):
-        return StreamingResponse(
-            stream_bytes(upstream_response),
-            status_code=upstream_response.status_code,
-            headers=response_headers,
-            media_type=media_type,
-        )
-
-    try:
-        body = await upstream_response.aread()
-        return Response(
-            content=body,
-            status_code=upstream_response.status_code,
-            headers=response_headers,
-            media_type=media_type,
-        )
-    finally:
-        await upstream_response.aclose()
+    response = StreamingResponse(stream_bytes(upstream_response), status_code=upstream_response.status_code)
+    response.raw_headers = filter_hop_by_hop_headers(upstream_response.headers)
+    return response
 
 
 @app.api_route(
