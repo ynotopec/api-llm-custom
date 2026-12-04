@@ -141,6 +141,7 @@ For each alias:
 * `reasoning_effort`: optional default effort to inject
 * `parameters`: optional JSON object of request defaults to inject, such as `temperature`, `top_p`, `top_k`, `min_p`, `presence_penalty`, or `repetition_penalty`
 * `hidden`: optional boolean; when true, alias is not listed in `/v1/models`
+* `context_length`: optional positive integer; context size reported for the alias in `/v1/models` (see below)
 
 ### Allowed `reasoning_effort` values
 
@@ -186,6 +187,28 @@ If the client already sends:
 * or any key also defined in alias `parameters`
 
 the proxy preserves it and does not overwrite it.
+
+### Context length in `/v1/models`
+
+Real upstream models are relayed as-is, so whatever context-size field the
+upstream publishes (for example `max_model_len` or `context_length`) is kept.
+
+Aliases used to be listed without any context information. Now:
+
+* if an alias does not define `context_length`, its `/v1/models` entry
+  inherits the context-size fields of the matching upstream model entry
+  (`context_length`, `max_model_len`, `max_context_length`,
+  `max_context_tokens`, `context_window`, `n_ctx`, `num_ctx`)
+* if an alias defines `context_length` (positive integer), that value is
+  reported instead, as `context_length`
+* if the upstream model is not present in the upstream `/v1/models` list,
+  the alias entry has no context field unless `context_length` is set
+
+Example:
+
+```dotenv
+MODEL_ALIASES={"ai-tools":{"upstream_model":"qwen3.6","context_length":131072}}
+```
 
 ## Hide aliases from `/v1/models`
 
