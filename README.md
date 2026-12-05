@@ -125,6 +125,7 @@ MODEL_ALIASES={"ai-default":{"upstream_model":"qwen3.6","reasoning_effort":"none
 * `REQUIRE_PROXY_AUTH`: set to `false` only if you explicitly want no local auth
 * `MODELS_CACHE_TTL`: cache duration in seconds for `/v1/models`
 * `MODEL_ALIASES`: JSON object defining aliases and optional request defaults
+* `LANG_GUARD_ENABLED` / `LANG_GUARD_TOKEN_IDS_FILE` / `LANG_GUARD_BIAS` / `LANG_GUARD_MODELS`: optional anti-contamination guard (see below)
 
 ---
 
@@ -435,6 +436,29 @@ Any other path returns:
 ```
 
 ---
+
+## Language guard (anti-contamination)
+
+Local multilingual models (e.g. Qwen served via SGLang) can occasionally emit
+foreign-script tokens in the middle of French/English output at high sampling
+temperature. The optional language guard injects a negative `logit_bias` over
+CJK token ids on every chat/completions request, unless the prompt itself
+contains CJK characters (legitimate zh/ja/ko requests pass through untouched).
+
+Configuration (all optional, guard is **off by default**):
+
+* `LANG_GUARD_ENABLED=true` to activate
+* `LANG_GUARD_TOKEN_IDS_FILE`: path to a JSON array of token ids (see
+  `~/work/llm-probe/` for the extraction script used against the Qwen4
+  tokenizer)
+* `LANG_GUARD_BIAS`: bias value, default `-100`
+* `LANG_GUARD_MODELS`: comma-separated upstream model names to guard; empty =
+  guard every model
+
+Fail-open: if the file is missing or invalid, the guard disables itself and the
+proxy behaves exactly as before. Client-supplied `logit_bias` entries always
+win over guard entries. Rollback = unset `LANG_GUARD_ENABLED` and restart; no
+code change needed.
 
 ## Systemd example
 
