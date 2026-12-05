@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import json
 import os
+import re
 import secrets
 import time
 from contextlib import asynccontextmanager
@@ -16,6 +17,84 @@ def env_bool(name: str, default: bool) -> bool:
     if value is None:
         return default
     return value.strip().lower() in {"1", "true", "yes", "on"}
+
+
+# --- Language guard: suppress foreign-script (CJK) token contamination ---
+# Enabled only when LANG_GUARD_ENABLED=true AND the token-ids file loads.
+# Fail-open: any problem disables the guard, never the proxy.
+LANG_GUARD_ENABLED = env_bool("LANG_GUARD_ENABLED", False)
+LANG_GUARD_TOKEN_IDS_FILE = os.getenv("LANG_GUARD_TOKEN_IDS_FILE", "").strip()
+LANG_GUARD_BIAS = float(os.getenv("LANG_GUARD_BIAS", "-100"))
+LANG_GUARD_MODELS = {
+    m.strip()
+    for m in os.getenv("LANG_GUARD_MODELS", "").split(",")
+    if m.strip()
+}
+_CJK_RE = re.compile(
+    "[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff"
+    "\uf900-\ufaff\uac00-\ud7af]"
+)
+
+
+def load_lang_guard_bias() -> dict[str, float] | None:
+    if not LANG_GUARD_ENABLED or not LANG_GUARD_TOKEN_IDS_FILE:
+        return None
+    try:
+        with open(LANG_GUARD_TOKEN_IDS_FILE, encoding="utf-8") as fh:
+            ids = json.load(fh)
+        if not isinstance(ids, list) or not ids:
+            raise ValueError("expected a non-empty JSON array of token ids")
+        return {str(int(i)): LANG_GUARD_BIAS for i in ids}
+    except Exception as exc:  # fail-open
+        print(f"[lang-guard] disabled: {exc}", flush=True)
+        return None
+
+
+LANG_GUARD_BIAS_MAP = load_lang_guard_bias()
+
+
+def _prompt_text(payload: dict) -> str:
+    parts: list[str] = []
+    messages = payload.get("messages")
+    if isinstance(messages, list):
+        for msg in messages:
+            if not isinstance(msg, dict):
+                continue
+            content = msg.get("content")
+            if isinstance(content, str):
+                parts.append(content)
+            elif isinstance(content, list):
+                for item in content:
+                    if isinstance(item, dict) and isinstance(item.get("text"), str):
+                        parts.append(item["text"])
+    prompt = payload.get("prompt")
+    if isinstance(prompt, str):
+        parts.append(prompt)
+    elif isinstance(prompt, list):
+        parts.extend(p for p in prompt if isinstance(p, str))
+    return "\n".join(parts)
+
+
+def apply_lang_guard(payload: dict) -> dict:
+    """Inject a negative logit_bias over CJK token ids unless the prompt
+    itself contains CJK (legitimate zh/ja/ko request) or the upstream model
+    is not in LANG_GUARD_MODELS (when that list is non-empty)."""
+    if not LANG_GUARD_BIAS_MAP:
+        return payload
+    if LANG_GUARD_MODELS:
+        model = payload.get("model")
+        if not isinstance(model, str) or model not in LANG_GUARD_MODELS:
+            return payload
+    text = _prompt_text(payload)
+    if not text or _CJK_RE.search(text):
+        return payload
+    client_bias = payload.get("logit_bias")
+    if not isinstance(client_bias, dict):
+        client_bias = {}
+    merged = {**LANG_GUARD_BIAS_MAP, **client_bias}
+    out = dict(payload)
+    out["logit_bias"] = merged
+    return out
 
 
 RESERVED_ALIAS_PARAMETER_KEYS = {"model", "reasoning", "reasoning_effort"}
@@ -222,7 +301,7 @@ def apply_model_policy(payload: dict) -> dict:
 
 
 def patch_payload(payload: dict) -> dict:
-    return apply_model_policy(payload)
+    return apply_lang_guard(apply_model_policy(payload))
 
 
 def filter_hop_by_hop_headers(headers: httpx.Headers) -> list[tuple[bytes, bytes]]:
