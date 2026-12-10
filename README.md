@@ -110,7 +110,7 @@ PROXY_API_TOKEN=change-me-long-random-token
 REQUEST_TIMEOUT=600
 REQUIRE_PROXY_AUTH=true
 MODELS_CACHE_TTL=30
-MODEL_ALIASES={"ai-default":{"upstream_model":"qwen3.6","reasoning_effort":"none","parameters":{"temperature":0.7,"top_p":0.80,"top_k":20,"min_p":0.0,"presence_penalty":1.5,"repetition_penalty":1.0}},"ai-multilingual":{"upstream_model":"qwen3.6","reasoning_effort":"none","parameters":{"temperature":0.7,"top_p":0.80,"top_k":20,"min_p":0.0,"presence_penalty":1.5,"repetition_penalty":1.0}},"ai-tools":{"upstream_model":"qwen3.6","parameters":{"temperature":0.6,"top_p":0.95,"top_k":20,"min_p":0.0,"presence_penalty":0.0,"repetition_penalty":1.0}},"ai-thinking":{"upstream_model":"qwen3.6","parameters":{"temperature":1.0,"top_p":0.95,"top_k":20,"min_p":0.0,"presence_penalty":1.5,"repetition_penalty":1.0}},"ai-vision":{"upstream_model":"qwen3.6","reasoning_effort":"none","parameters":{"temperature":0.7,"top_p":0.80,"top_k":20,"min_p":0.0,"presence_penalty":1.5,"repetition_penalty":1.0}},"ai-chat":{"upstream_model":"qwen3.6","reasoning_effort":"none","hidden":true,"parameters":{"temperature":0.7,"top_p":0.80,"top_k":20,"min_p":0.0,"presence_penalty":1.5,"repetition_penalty":1.0}},"gpt-4":{"upstream_model":"qwen3.6","reasoning_effort":"none","hidden":true,"parameters":{"temperature":0.7,"top_p":0.80,"top_k":20,"min_p":0.0,"presence_penalty":1.5,"repetition_penalty":1.0}}}
+MODEL_ALIASES={"ai-default":{"upstream_model":"ai-core","reasoning_effort":"none","parameters":{"temperature":0.7,"top_p":0.80,"top_k":20,"min_p":0.0,"presence_penalty":1.5,"repetition_penalty":1.0}},"ai-multilingual":{"upstream_model":"ai-core","reasoning_effort":"none","parameters":{"temperature":0.7,"top_p":0.80,"top_k":20,"min_p":0.0,"presence_penalty":1.5,"repetition_penalty":1.0}},"ai-tools":{"upstream_model":"ai-core","parameters":{"temperature":0.6,"top_p":0.95,"top_k":20,"min_p":0.0,"presence_penalty":0.0,"repetition_penalty":1.0}},"ai-thinking":{"upstream_model":"ai-core","parameters":{"temperature":1.0,"top_p":0.95,"top_k":20,"min_p":0.0,"presence_penalty":1.5,"repetition_penalty":1.0}},"ai-vision":{"upstream_model":"ai-core","reasoning_effort":"none","parameters":{"temperature":0.7,"top_p":0.80,"top_k":20,"min_p":0.0,"presence_penalty":1.5,"repetition_penalty":1.0}},"ai-chat":{"upstream_model":"ai-core","reasoning_effort":"none","hidden":true,"parameters":{"temperature":0.7,"top_p":0.80,"top_k":20,"min_p":0.0,"presence_penalty":1.5,"repetition_penalty":1.0}},"gpt-4":{"upstream_model":"ai-core","reasoning_effort":"none","hidden":true,"parameters":{"temperature":0.7,"top_p":0.80,"top_k":20,"min_p":0.0,"presence_penalty":1.5,"repetition_penalty":1.0}}}
 
 # LISTEN_HOST=0.0.0.0
 # LISTEN_PORT=8000
@@ -130,10 +130,10 @@ MODEL_ALIASES={"ai-default":{"upstream_model":"qwen3.6","reasoning_effort":"none
 
 ## MODEL_ALIASES format
 
-Example adapted for `qwen3.6` aliases:
+Example adapted for `ai-core` aliases:
 
 ```dotenv
-MODEL_ALIASES={"ai-default":{"upstream_model":"qwen3.6","reasoning_effort":"none","parameters":{"temperature":0.7,"top_p":0.80,"top_k":20,"min_p":0.0,"presence_penalty":1.5,"repetition_penalty":1.0}},"ai-multilingual":{"upstream_model":"qwen3.6","reasoning_effort":"none","parameters":{"temperature":0.7,"top_p":0.80,"top_k":20,"min_p":0.0,"presence_penalty":1.5,"repetition_penalty":1.0}},"ai-tools":{"upstream_model":"qwen3.6","parameters":{"temperature":0.6,"top_p":0.95,"top_k":20,"min_p":0.0,"presence_penalty":0.0,"repetition_penalty":1.0}},"ai-thinking":{"upstream_model":"qwen3.6","parameters":{"temperature":1.0,"top_p":0.95,"top_k":20,"min_p":0.0,"presence_penalty":1.5,"repetition_penalty":1.0}},"ai-vision":{"upstream_model":"qwen3.6","reasoning_effort":"none","parameters":{"temperature":0.7,"top_p":0.80,"top_k":20,"min_p":0.0,"presence_penalty":1.5,"repetition_penalty":1.0}},"ai-chat":{"upstream_model":"qwen3.6","reasoning_effort":"none","hidden":true,"parameters":{"temperature":0.7,"top_p":0.80,"top_k":20,"min_p":0.0,"presence_penalty":1.5,"repetition_penalty":1.0}},"gpt-4":{"upstream_model":"qwen3.6","reasoning_effort":"none","hidden":true,"parameters":{"temperature":0.7,"top_p":0.80,"top_k":20,"min_p":0.0,"presence_penalty":1.5,"repetition_penalty":1.0}}}
+MODEL_ALIASES={"ai-default":{"upstream_model":"ai-core","reasoning_effort":"none","parameters":{"temperature":0.7,"top_p":0.80,"top_k":20,"min_p":0.0,"presence_penalty":1.5,"repetition_penalty":1.0}},"ai-multilingual":{"upstream_model":"ai-core","reasoning_effort":"none","parameters":{"temperature":0.7,"top_p":0.80,"top_k":20,"min_p":0.0,"presence_penalty":1.5,"repetition_penalty":1.0}},"ai-tools":{"upstream_model":"ai-core","parameters":{"temperature":0.6,"top_p":0.95,"top_k":20,"min_p":0.0,"presence_penalty":0.0,"repetition_penalty":1.0}},"ai-thinking":{"upstream_model":"ai-core","parameters":{"temperature":1.0,"top_p":0.95,"top_k":20,"min_p":0.0,"presence_penalty":1.5,"repetition_penalty":1.0}},"ai-vision":{"upstream_model":"ai-core","reasoning_effort":"none","parameters":{"temperature":0.7,"top_p":0.80,"top_k":20,"min_p":0.0,"presence_penalty":1.5,"repetition_penalty":1.0}},"ai-chat":{"upstream_model":"ai-core","reasoning_effort":"none","hidden":true,"parameters":{"temperature":0.7,"top_p":0.80,"top_k":20,"min_p":0.0,"presence_penalty":1.5,"repetition_penalty":1.0}},"gpt-4":{"upstream_model":"ai-core","reasoning_effort":"none","hidden":true,"parameters":{"temperature":0.7,"top_p":0.80,"top_k":20,"min_p":0.0,"presence_penalty":1.5,"repetition_penalty":1.0}}}
 ```
 
 ### Supported fields
@@ -178,7 +178,7 @@ Recommended presets from `.env.example` (the `ai-default` alias uses the instruc
 Example alias:
 
 ```dotenv
-MODEL_ALIASES={"ai-thinking":{"upstream_model":"qwen3.6","parameters":{"temperature":1.0,"top_p":0.95,"top_k":20,"min_p":0.0,"presence_penalty":1.5,"repetition_penalty":1.0}}}
+MODEL_ALIASES={"ai-thinking":{"upstream_model":"ai-core","parameters":{"temperature":1.0,"top_p":0.95,"top_k":20,"min_p":0.0,"presence_penalty":1.5,"repetition_penalty":1.0}}}
 ```
 
 ### Client override behavior
@@ -207,7 +207,7 @@ it actually routes to.
 Example:
 
 ```dotenv
-MODEL_ALIASES={"ai-tools":{"upstream_model":"qwen3.6","context_length":131072}}
+MODEL_ALIASES={"ai-tools":{"upstream_model":"ai-core","context_length":131072}}
 ```
 
 ## Hide aliases from `/v1/models`
@@ -217,7 +217,7 @@ You can keep old aliases working while hiding them from discovery.
 Example:
 
 ```dotenv
-MODEL_ALIASES={"ai-chat":{"upstream_model":"qwen3.6","reasoning_effort":"none","hidden":true},"ai-thinking":{"upstream_model":"qwen3.6"}}
+MODEL_ALIASES={"ai-chat":{"upstream_model":"ai-core","reasoning_effort":"none","hidden":true},"ai-thinking":{"upstream_model":"ai-core"}}
 ```
 
 This only affects `/v1/models` output. Requests using hidden aliases still work.
@@ -282,7 +282,7 @@ Default bind is `0.0.0.0:8000` unless overridden by arguments or environment.
 
 ### Example request without forced reasoning
 
-With the bundled `.env.example` config (`ai-thinking` maps to `qwen3.6` and defines no `reasoning_effort`):
+With the bundled `.env.example` config (`ai-thinking` maps to `ai-core` and defines no `reasoning_effort`):
 
 ```json
 {
@@ -297,7 +297,7 @@ Forwarded upstream as:
 
 ```json
 {
-  "model": "qwen3.6",
+  "model": "ai-core",
   "messages": [
     { "role": "user", "content": "Hello" }
   ]
@@ -309,7 +309,7 @@ Forwarded upstream as:
 If `.env` contains:
 
 ```dotenv
-MODEL_ALIASES={"ai-tools":{"upstream_model":"qwen3.6","reasoning_effort":"low"}}
+MODEL_ALIASES={"ai-tools":{"upstream_model":"ai-core","reasoning_effort":"low"}}
 ```
 
 then this request:
@@ -327,7 +327,7 @@ is forwarded upstream as:
 
 ```json
 {
-  "model": "qwen3.6",
+  "model": "ai-core",
   "reasoning_effort": "low",
   "reasoning": { "effort": "low" },
   "messages": [
